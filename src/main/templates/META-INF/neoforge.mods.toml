@@ -1,0 +1,49 @@
+# Этот файл содержит метаданные мода. Плейсхолдеры подставляются из gradle.properties.
+# Общий формат: стандартный TOML, v0.5.0.
+# Подробнее о формате TOML здесь: https://github.com/toml-lang/toml
+
+# Тип загрузчика модов: для обычных модов FML @Mod это javafml
+modLoader="javafml" #обязательно
+
+# Диапазон версий загрузчика: для обычных модов FML @Mod это версия FML. Сейчас это 4.
+loaderVersion="${loader_version_range}" #обязательно
+
+# Лицензия мода. Варианты можно посмотреть на https://choosealicense.com/.
+license="${mod_license}"
+
+# Список модов: допустимое количество определяет сам загрузчик модов
+[[mods]] #обязательно
+
+# modid мода
+modId="${mod_id}" #обязательно
+
+# Номер версии мода
+version="${mod_version}" #обязательно
+
+# Отображаемое имя мода
+displayName="${mod_name}" #обязательно
+
+# Текст, отображаемый в интерфейсе модов
+authors="${mod_authors}" #необязательно
+
+# Описание мода (может быть многострочным!) (обязательно)
+description='''${mod_description}'''
+
+# Зависимость от NeoForge
+[[dependencies.${mod_id}]] #необязательно
+    modId="neoforge" #обязательно
+    type="required" #обязательно
+    versionRange="${neo_version_range}" #обязательно
+    ordering="NONE"
+    side="CLIENT"
+
+# Зависимость от Minecraft
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="CLIENT"
+
+[[accessTransformers]]
+file="META-INF/accesstransformer.cfg"
