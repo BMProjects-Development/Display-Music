@@ -26,7 +26,22 @@ base {
 }
 
 // Mojang ships Java 21 to end users starting in 1.20.5, so mods should target Java 21.
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+def releaseZip = tasks.register('releaseZip', Zip) {
+    archiveFileName = "Display-Music-${mod_version}.zip"
+    from(tasks.named('jar')) { into 'mods' }
+    from('README.md') { into 'docs' }
+    from('changelogs') { into 'changelogs' }
+}
+
+tasks.register('releaseArtifacts', Sync) {
+    from tasks.named('jar'), tasks.named('sourcesJar'), releaseZip
+    into layout.buildDirectory.dir('release')
+}
 
 neoForge {
     // Specify the version of NeoForge to use.
