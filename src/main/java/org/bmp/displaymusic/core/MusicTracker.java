@@ -41,6 +41,8 @@ import org.bmp.displaymusic.config.ConfigCache;
 import org.bmp.displaymusic.config.DisplayMusicConfig;
 import org.jetbrains.annotations.NotNull;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Собирает играющие треки из всех источников обнаружения и выбирает тот, который нужно показать.
  * <p>
@@ -155,6 +157,7 @@ public final class MusicTracker implements SoundEventListener {
     }
 
     public void startCustom(Object key, TrackInfo info, @Nullable BooleanSupplier playing, long durationMillis) {
+        requireNonNull(info, "info");
         ActiveTrack existing = tracks.get(key);
         if (existing != null) {
             existing.info = info;
@@ -242,6 +245,7 @@ public final class MusicTracker implements SoundEventListener {
                 provider.tick(new MusicProvider.TrackSink() {
                     @Override
                     public void report(Object key, TrackInfo info) {
+                        requireNonNull(info, "info");
                         ProviderKey providerKey = new ProviderKey(provider, key);
                         if (canceledReports.replace(providerKey, tickCount) != null) {
                             return;

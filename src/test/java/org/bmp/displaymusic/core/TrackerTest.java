@@ -213,4 +213,41 @@ class TrackerTest {
             MusicTracker.INSTANCE.tick();
         }
     }
+
+    @Test
+    void invalidProviderUpdateDoesNotBreakTick() {
+        ResourceLocation id = ResourceLocation.parse("test:invalid_update");
+        TrackInfo track = info("valid");
+        AtomicInteger ticks = new AtomicInteger();
+        DisplayMusicApi.registerProvider(id, sink -> {
+            sink.report("track", ticks.incrementAndGet() == 2 ? null : track);
+        });
+        try {
+            MusicTracker.INSTANCE.tick();
+            assertEquals(List.of(track), DisplayMusicApi.getActiveTracks());
+            MusicTracker.INSTANCE.tick();
+            assertTrue(DisplayMusicApi.getActiveTracks().isEmpty());
+            MusicTracker.INSTANCE.tick();
+            assertEquals(List.of(track), DisplayMusicApi.getActiveTracks());
+        } finally {
+            DisplayMusicApi.registerProvider(id, sink -> {});
+            MusicTracker.INSTANCE.tick();
+        }
+    }
+
+
+    @Test
+    void invalidCustomUpdateKeepsPreviousTrack() {
+        TrackInfo track = info("valid");
+        try {
+            DisplayMusicApi.startTrack("custom", track, () -> true);
+            MusicTracker.INSTANCE.tick();
+            DisplayMusicApi.startTrack("custom", null, () -> false);
+            MusicTracker.INSTANCE.tick();
+            assertEquals(List.of(track), DisplayMusicApi.getActiveTracks());
+        } finally {
+            DisplayMusicApi.stopTrack("custom");
+            MusicTracker.INSTANCE.tick();
+        }
+    }
 }
