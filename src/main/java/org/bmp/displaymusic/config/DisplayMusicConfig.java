@@ -10,6 +10,7 @@ import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import org.bmp.displaymusic.DisplayMusic;
+import org.bmp.displaymusic.core.MusicTracker;
 import org.bmp.displaymusic.client.DisplayContext;
 import org.bmp.displaymusic.config.ConfigEnums.Anchor;
 import org.bmp.displaymusic.config.ConfigEnums.DisplayMode;
@@ -19,8 +20,8 @@ import org.bmp.displaymusic.config.ConfigEnums.SlideDirection;
 import org.bmp.displaymusic.config.ConfigEnums.TextAlign;
 
 /**
- * Client configuration file ({@code config/displaymusic-client.toml}). Changes made in the file or on the in-game config screen
- * take effect without restarting.
+ * Файл настроек клиента ({@code config/displaymusic-client.toml}). Изменения в файле или в меню настроек игры
+ * вступают в силу без перезапуска.
  */
 public final class DisplayMusicConfig {
     private static final Pattern ARGB = Pattern.compile("#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?");
@@ -35,20 +36,20 @@ public final class DisplayMusicConfig {
             ModConfigSpec.EnumValue<Anchor> anchor, ModConfigSpec.IntValue offsetX, ModConfigSpec.IntValue offsetY,
             ModConfigSpec.DoubleValue scale) {}
 
-    // General
+    // Общие настройки
     public static final ModConfigSpec.BooleanValue ENABLED;
     public static final ModConfigSpec.DoubleValue POPUP_DURATION;
     public static final ModConfigSpec.BooleanValue REPLAY_ON_CONTEXT_CHANGE;
     public static final ModConfigSpec.BooleanValue HIDE_VANILLA_RECORD_MESSAGE;
 
-    // Visibility
+    // Видимость
     public static final ModConfigSpec.BooleanValue HIDE_WHEN_HUD_HIDDEN;
     public static final ModConfigSpec.BooleanValue HIDE_WHEN_DEBUG_SCREEN;
     public static final ModConfigSpec.BooleanValue HIDE_WHEN_MUTED;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> HIDDEN_SCREENS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> SCREEN_CONTEXTS;
 
-    // Sources
+    // Источники
     public static final ModConfigSpec.BooleanValue SHOW_MUSIC;
     public static final ModConfigSpec.BooleanValue SHOW_RECORDS;
     public static final ModConfigSpec.BooleanValue SHOW_CUSTOM;
@@ -59,7 +60,7 @@ public final class DisplayMusicConfig {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> IGNORED_SOUNDS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> TRACK_NAMES;
 
-    // Detection
+    // Обнаружение музыки
     public static final ModConfigSpec.BooleanValue USE_SOUND_LISTENER;
     public static final ModConfigSpec.BooleanValue USE_ENGINE_EVENTS;
     public static final ModConfigSpec.BooleanValue USE_STATE_POLLING;
@@ -67,7 +68,7 @@ public final class DisplayMusicConfig {
     public static final ModConfigSpec.BooleanValue VERIFY_WITH_SOUND_MANAGER;
     public static final ModConfigSpec.IntValue UNVERIFIED_TIMEOUT;
 
-    // Animation
+    // Анимация
     public static final ModConfigSpec.BooleanValue ANIM_FADE;
     public static final ModConfigSpec.BooleanValue ANIM_SLIDE;
     public static final ModConfigSpec.BooleanValue ANIM_SCALE;
@@ -78,7 +79,7 @@ public final class DisplayMusicConfig {
     public static final ModConfigSpec.EnumValue<SlideDirection> SLIDE_DIRECTION;
     public static final ModConfigSpec.IntValue SLIDE_DISTANCE;
 
-    // Layout
+    // Расположение элементов
     public static final ModConfigSpec.ConfigValue<List<? extends String>> LINES;
     public static final ModConfigSpec.EnumValue<TextAlign> TEXT_ALIGN;
     public static final ModConfigSpec.BooleanValue SHOW_ICON;
@@ -112,7 +113,7 @@ public final class DisplayMusicConfig {
                 .define("replayPopupOnContextChange", false);
         HIDE_VANILLA_RECORD_MESSAGE = b.comment(
                 "Hide the vanilla \"Now playing: ...\" message above the hotbar when a music disc starts",
-                "to avoid duplicating the overlay. Requires showRecords = true and an enabled world context.")
+                "to avoid duplicating the overlay. Requires a selected record and a visible overlay in the current context.")
                 .define("hideVanillaRecordMessage", true);
         b.pop();
 
@@ -326,6 +327,7 @@ public final class DisplayMusicConfig {
     public static void onConfigEvent(ModConfigEvent event) {
         if (event.getConfig().getSpec() == SPEC && !(event instanceof ModConfigEvent.Unloading)) {
             ConfigCache.invalidate();
+            MusicTracker.INSTANCE.enqueue(MusicTracker.INSTANCE::reloadSounds);
             DisplayMusic.LOGGER.debug("Display Music config reloaded");
         }
     }

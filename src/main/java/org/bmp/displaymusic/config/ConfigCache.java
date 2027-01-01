@@ -22,6 +22,7 @@ import net.minecraft.world.item.Items;
 import org.bmp.displaymusic.DisplayMusic;
 import org.bmp.displaymusic.api.TrackSource;
 import org.bmp.displaymusic.api.effect.EffectParams;
+import org.bmp.displaymusic.api.effect.GlyphContext;
 import org.bmp.displaymusic.api.effect.TextEffect;
 import org.bmp.displaymusic.api.effect.TextEffectFactory;
 import org.bmp.displaymusic.client.DisplayContext;
@@ -156,7 +157,7 @@ public final class ConfigCache {
                 continue;
             }
             try {
-                effects.add(factory.create(params));
+                effects.add(guard(entry, factory.create(params)));
             } catch (RuntimeException e) {
                 DisplayMusic.LOGGER.warn("Failed to create text effect '{}'", entry, e);
             }
@@ -192,5 +193,26 @@ public final class ConfigCache {
             regex.append(Pattern.quote(part));
         }
         return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE);
+    }
+
+    static TextEffect guard(String entry, TextEffect effect) {
+        return new TextEffect() {
+            private boolean disabled;
+
+            @Override
+            public void apply(GlyphContext glyph) {
+                if (disabled) {
+                    return;
+                }
+                int rgb = glyph.rgb;
+                try {
+                    effect.apply(glyph);
+                } catch (RuntimeException e) {
+                    disabled = true;
+                    glyph.reset(rgb);
+                    DisplayMusic.LOGGER.warn("Disabled text effect '{}' until reload", entry, e);
+                }
+            }
+        };
     }
 }

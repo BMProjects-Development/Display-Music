@@ -18,7 +18,7 @@ public enum DisplayContext {
     OTHER(true, true, DisplayMode.POPUP, Anchor.TOP_LEFT, "Any other screen open in the world (books, signs, or modded screens)."),
     TITLE_SCREEN(false, true, DisplayMode.ALWAYS, Anchor.TOP_LEFT, "Title screen."),
     MAIN_MENU(false, true, DisplayMode.ALWAYS, Anchor.TOP_LEFT, "Other screens outside the world, such as world selection, multiplayer, and mods."),
-    LOADING(false, false, DisplayMode.POPUP, Anchor.BOTTOM_RIGHT, "Loading and connection screens, and the resource reload overlay.");
+    LOADING(false, false, DisplayMode.POPUP, Anchor.BOTTOM_RIGHT, "Loading and connection screens only. Resource reload overlays are excluded.");
 
     /** True для контекстов, где загружен мир и действуют правила F1/F3. */
     public final boolean inWorld;

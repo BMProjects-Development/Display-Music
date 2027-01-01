@@ -49,9 +49,7 @@ public final class NowPlayingOverlay {
 
     @Nullable
     private ActiveTrack displayed;
-    private long shownAt;
-    private float progress;
-    private boolean appearing;
+    private final PopupTimer timer = new PopupTimer();
     private long lastFrame = -1;
     @Nullable
     private DisplayContext context;
@@ -93,24 +91,29 @@ public final class NowPlayingOverlay {
         if (context != lastContext) {
             lastContext = context;
             if (contextVisible && displayed != null && DisplayMusicConfig.REPLAY_ON_CONTEXT_CHANGE.get()
-                    && mode() == DisplayMode.POPUP && now - shownAt >= popupMillis()) {
-                shownAt = now;
+                    && mode() == DisplayMode.POPUP) {
+                timer.restart(now);
             }
         }
 
         // Другой трек ждёт, пока старый не исчезнет полностью.
-        if (displayed != selected && progress <= 0) {
+        if (displayed != selected && timer.progress <= 0) {
             displayed = selected;
-            shownAt = now;
+            timer.restart(now);
         }
-        boolean target = displayed != null && displayed == selected && contextVisible
-                && (mode() == DisplayMode.ALWAYS || now - shownAt < popupMillis());
-        appearing = target;
-        if (target) {
-            progress = Math.min(1, progress + delta / DisplayMusicConfig.FADE_IN_MS.get());
-        } else {
-            progress = Math.max(0, progress - delta / DisplayMusicConfig.FADE_OUT_MS.get());
+        timer.update(now, delta, displayed != null && displayed == selected && contextVisible,
+                mode() == DisplayMode.ALWAYS, popupMillis(), DisplayMusicConfig.FADE_IN_MS.get(), DisplayMusicConfig.FADE_OUT_MS.get());
+    }
+
+    public boolean canShow(ActiveTrack selected) {
+        Minecraft mc = Minecraft.getInstance();
+        DisplayContext next = ContextResolver.resolve(mc);
+        if (!DisplayMusicConfig.ENABLED.get() || !isContextVisible(mc, next)) {
+            return false;
         }
+        return selected != displayed || DisplayMusicConfig.CONTEXTS.get(next).mode().get() == DisplayMode.ALWAYS
+                || (next != lastContext && DisplayMusicConfig.REPLAY_ON_CONTEXT_CHANGE.get())
+                || !timer.expired(Util.getMillis(), popupMillis());
     }
 
     private static boolean isContextVisible(Minecraft mc, @Nullable DisplayContext context) {
@@ -136,7 +139,7 @@ public final class NowPlayingOverlay {
 
     private void render(GuiGraphics graphics) {
         ActiveTrack track = displayed;
-        if (track == null || progress <= 0 || !contextVisible || context == null || !DisplayMusicConfig.isLoaded()) {
+        if (track == null || timer.progress <= 0 || !contextVisible || context == null || !DisplayMusicConfig.isLoaded()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -176,7 +179,7 @@ public final class NowPlayingOverlay {
         float x = position(anchor.horizontal, graphics.guiWidth(), boxWidth * scale, settings.offsetX().get());
         float y = position(anchor.vertical, graphics.guiHeight(), boxHeight * scale, settings.offsetY().get());
 
-        float eased = (appearing ? DisplayMusicConfig.EASING_IN : DisplayMusicConfig.EASING_OUT).get().apply(progress);
+        float eased = (timer.appearing ? DisplayMusicConfig.EASING_IN : DisplayMusicConfig.EASING_OUT).get().apply((float) timer.progress);
         float alpha = DisplayMusicConfig.ANIM_FADE.get() ? Mth.clamp(eased, 0, 1) : 1;
         float animScale = DisplayMusicConfig.ANIM_SCALE.get() ? Math.max(0, 0.5f + 0.5f * eased) : 1;
         if (DisplayMusicConfig.ANIM_SLIDE.get()) {
@@ -217,7 +220,7 @@ public final class NowPlayingOverlay {
         float textY = padding + (innerHeight - textHeight) / 2f;
         long now = Util.getMillis();
         glyph.time = (now % 3_600_000L) / 1000f;
-        glyph.shownTime = (now - shownAt) / 1000f;
+        glyph.shownTime = (now - timer.shownAt) / 1000f;
         glyph.animation = eased;
         glyph.globalCount = glyphCount;
         glyph.height = lineHeight;

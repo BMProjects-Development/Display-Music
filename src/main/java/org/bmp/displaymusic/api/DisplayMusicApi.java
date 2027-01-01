@@ -62,6 +62,9 @@ public final class DisplayMusicApi {
 
     /** Показывает трек в течение фиксированного времени, например для разового джингла. */
     public static void showTrack(TrackInfo info, long durationMillis) {
+        if (durationMillis <= 0) {
+            throw new IllegalArgumentException("durationMillis must be positive");
+        }
         Object key = new Object();
         MusicTracker.INSTANCE.enqueue(() -> MusicTracker.INSTANCE.startCustom(key, info, null, durationMillis));
     }

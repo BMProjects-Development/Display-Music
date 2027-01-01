@@ -31,7 +31,7 @@ public final class ContextResolver {
     @Nullable
     public static DisplayContext resolve(Minecraft mc) {
         if (mc.getOverlay() != null) {
-            return DisplayContext.LOADING;
+            return null;
         }
         Screen screen = mc.screen;
         if (screen == null) {

@@ -127,7 +127,15 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
+configurations { mockitoAgent }
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
 dependencies {
+    testImplementation "org.mockito:mockito-core:5.14.2"
+    mockitoAgent("org.mockito:mockito-core:5.14.2") { transitive = false }
+    testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
@@ -202,4 +210,10 @@ idea {
         downloadSources = true
         downloadJavadoc = true
     }
+}
+
+tasks.named("test") {
+    useJUnitPlatform()
+    workingDir = layout.buildDirectory.get().asFile
+    jvmArgs "-javaagent:${configurations.mockitoAgent.singleFile}"
 }

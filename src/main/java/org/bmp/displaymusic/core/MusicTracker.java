@@ -36,7 +36,7 @@ import org.bmp.displaymusic.api.TrackInfo;
 import org.bmp.displaymusic.api.TrackSource;
 import org.bmp.displaymusic.api.event.TrackChangedEvent;
 import org.bmp.displaymusic.api.event.TrackStartEvent;
-import org.bmp.displaymusic.client.DisplayContext;
+import org.bmp.displaymusic.client.render.NowPlayingOverlay;
 import org.bmp.displaymusic.config.ConfigCache;
 import org.bmp.displaymusic.config.DisplayMusicConfig;
 import org.jetbrains.annotations.NotNull;
@@ -53,6 +53,8 @@ public final class MusicTracker implements SoundEventListener {
 
     private final Map<Object, ActiveTrack> tracks = new LinkedHashMap<>();
     private final Set<SoundInstance> rejected = Collections.newSetFromMap(new WeakHashMap<>());
+    private final Map<SoundInstance, Boolean> filtered = new WeakHashMap<>();
+    private final Map<ProviderKey, Long> canceledReports = new LinkedHashMap<>();
     private final Set<ResourceLocation> failedProviders = new HashSet<>();
     private final Queue<Runnable> pending = new ConcurrentLinkedQueue<>();
     private long tickCount;
@@ -84,7 +86,11 @@ public final class MusicTracker implements SoundEventListener {
     }
 
     public void offerSound(SoundInstance sound, boolean polled) {
+        if (filtered.containsKey(sound)) {
+            return;
+        }
         if (!ConfigCache.get().categories.contains(sound.getSource())) {
+            filtered.put(sound, polled);
             return;
         }
         ActiveTrack existing = tracks.get(sound);
@@ -108,7 +114,7 @@ public final class MusicTracker implements SoundEventListener {
         }
         TrackInfo info = resolve(sound);
         if (info == null) {
-            rejected.add(sound);
+            filtered.put(sound, polled);
             return;
         }
         ActiveTrack track = new ActiveTrack(sound, info, sound, null, Util.getMillis());
@@ -117,6 +123,35 @@ public final class MusicTracker implements SoundEventListener {
         if (!add(track)) {
             rejected.add(sound);
         }
+    }
+
+    public void reloadSounds() {
+        if (tracks.isEmpty() && filtered.isEmpty()) {
+            return;
+        }
+        Map<SoundInstance, Boolean> retry = new LinkedHashMap<>(filtered);
+        filtered.clear();
+        ConfigCache cache = ConfigCache.get();
+        tracks.values().removeIf(track -> {
+            SoundInstance sound = track.sound;
+            if (sound == null) {
+                return false;
+            }
+            TrackInfo info = cache.categories.contains(sound.getSource()) ? resolve(sound) : null;
+            if (info == null) {
+                filtered.put(sound, track.polled);
+                return true;
+            }
+            track.refresh(info);
+            return false;
+        });
+        // Опрос сам повторно сообщит об играющих звуках.
+        SoundManager manager = Minecraft.getInstance().getSoundManager();
+        retry.forEach((sound, polled) -> {
+            if (!polled && manager.isActive(sound)) {
+                offerSound(sound, false);
+            }
+        });
     }
 
     public void startCustom(Object key, TrackInfo info, @Nullable BooleanSupplier playing, long durationMillis) {
@@ -128,7 +163,7 @@ public final class MusicTracker implements SoundEventListener {
         }
         ActiveTrack track = new ActiveTrack(key, info, null, null, Util.getMillis());
         track.playing = playing;
-        track.expiresAt = durationMillis > 0 ? track.startedAt + durationMillis : 0;
+        track.durationMillis = durationMillis;
         add(track);
     }
 
@@ -189,6 +224,7 @@ public final class MusicTracker implements SoundEventListener {
             }
         }
         tickProviders();
+        canceledReports.values().removeIf(lastSeen -> lastSeen < tickCount);
         removeFinished();
         select();
         suppressVanillaRecordMessage();
@@ -207,15 +243,20 @@ public final class MusicTracker implements SoundEventListener {
                     @Override
                     public void report(Object key, TrackInfo info) {
                         ProviderKey providerKey = new ProviderKey(provider, key);
+                        if (canceledReports.replace(providerKey, tickCount) != null) {
+                            return;
+                        }
                         ActiveTrack existing = tracks.get(providerKey);
                         if (existing != null) {
-                            existing.info = info;
+                            existing.refresh(info);
                             existing.lastSeenTick = tickCount;
                             return;
                         }
                         ActiveTrack track = new ActiveTrack(providerKey, info, null, provider, Util.getMillis());
                         track.lastSeenTick = tickCount;
-                        add(track);
+                        if (!add(track)) {
+                            canceledReports.put(providerKey, tickCount);
+                        }
                     }
 
                     @Override
@@ -235,7 +276,6 @@ public final class MusicTracker implements SoundEventListener {
         long now = Util.getMillis();
         boolean verify = DisplayMusicConfig.VERIFY_WITH_SOUND_MANAGER.get();
         long timeout = DisplayMusicConfig.UNVERIFIED_TIMEOUT.get() * 1000L;
-        SoundManager soundManager = Minecraft.getInstance().getSoundManager();
         Iterator<ActiveTrack> iterator = tracks.values().iterator();
         while (iterator.hasNext()) {
             ActiveTrack track = iterator.next();
@@ -243,15 +283,20 @@ public final class MusicTracker implements SoundEventListener {
             if (track.sound != null && isStoppedByMutedCategory(track.sound)) {
                 rejected.add(track.sound);
                 finished = true;
-            } else if (track.expiresAt > 0 && now >= track.expiresAt) {
+            } else if (track.expired(now)) {
                 finished = true;
             } else if (track.owner != null) {
                 finished = track.lastSeenTick < tickCount;
             } else if (track.playing != null) {
-                finished = !track.playing.getAsBoolean();
+                try {
+                    finished = !track.playing.getAsBoolean();
+                } catch (RuntimeException e) {
+                    DisplayMusic.LOGGER.warn("Stopping track after isPlaying failed", e);
+                    finished = true;
+                }
             } else if (track.sound != null) {
                 if (verify) {
-                    finished = !soundManager.isActive(track.sound);
+                    finished = !Minecraft.getInstance().getSoundManager().isActive(track.sound);
                 } else if (track.polled) {
                     finished = tickCount - track.lastSeenTick > POLL_GRACE_TICKS;
                 } else {
@@ -341,7 +386,7 @@ public final class MusicTracker implements SoundEventListener {
             }
         }
         SoundInstance sound = track.sound;
-        Player player = mc.player;
+        Player player = sound == null ? null : mc.player;
         if (sound != null && player != null && !sound.isRelative() && sound.getAttenuation() == SoundInstance.Attenuation.LINEAR) {
             double range = DisplayMusicConfig.RECORD_MAX_DISTANCE.get();
             if (range <= 0) {
@@ -356,8 +401,8 @@ public final class MusicTracker implements SoundEventListener {
     }
 
     private void suppressVanillaRecordMessage() {
-        if (!DisplayMusicConfig.HIDE_VANILLA_RECORD_MESSAGE.get() || !DisplayMusicConfig.ENABLED.get()
-                || !DisplayMusicConfig.SHOW_RECORDS.get() || !DisplayMusicConfig.CONTEXTS.get(DisplayContext.WORLD).enabled().get()) {
+        if (current == null || current.info.source() != TrackSource.RECORD
+                || !DisplayMusicConfig.HIDE_VANILLA_RECORD_MESSAGE.get() || !NowPlayingOverlay.INSTANCE.canShow(current)) {
             return;
         }
         var gui = Minecraft.getInstance().gui;

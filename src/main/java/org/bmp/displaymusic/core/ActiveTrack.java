@@ -13,6 +13,15 @@ import org.bmp.displaymusic.api.TrackInfo;
 public final class ActiveTrack {
     final Object key;
     TrackInfo info;
+    private TrackInfo original;
+
+    void refresh(TrackInfo incoming) {
+        if (!original.equals(incoming)) {
+            original = incoming;
+            info = incoming;
+        }
+    }
+
     @Nullable
     final SoundInstance sound;
     /** Провайдер, который должен продолжать сообщать об этом треке {@code null} для треков на основе звука и для треков API. */
@@ -20,8 +29,12 @@ public final class ActiveTrack {
     final MusicProvider owner;
     @Nullable
     BooleanSupplier playing;
-    /** Абсолютное время {@code Util.getMillis()}, когда трек заканчивается {@code 0} = без ограничения. */
-    long expiresAt;
+    long durationMillis;
+
+    boolean expired(long now) {
+        return durationMillis > 0 && now - startedAt >= durationMillis;
+    }
+
     final long startedAt;
     long lastSeenTick;
     /** True, как только опрос состояния увидел этот звук. */
@@ -30,6 +43,7 @@ public final class ActiveTrack {
     ActiveTrack(Object key, TrackInfo info, @Nullable SoundInstance sound, @Nullable MusicProvider owner, long startedAt) {
         this.key = key;
         this.info = info;
+        this.original = info;
         this.sound = sound;
         this.owner = owner;
         this.startedAt = startedAt;
